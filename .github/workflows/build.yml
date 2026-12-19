@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,3 +29,16 @@ jobs:
         with:
           name: YesTapper-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Puts the APK on the Releases page so it downloads straight to a phone.
+      - name: Publish APK to Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk YesTapper.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest YesTapper.apk \
+            --title "Yes Tapper (latest build)" \
+            --notes "Download YesTapper.apk below and open it on your phone to install." \
+            --target "$GITHUB_SHA"
