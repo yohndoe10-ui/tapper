@@ -1,0 +1,268 @@
+package com.example.yestapper;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.widget.Toast;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.vosk.Model;
+import org.vosk.Recognizer;
+import org.vosk.android.RecognitionListener;
+import org.vosk.android.SpeechService;
+
+import java.text.DateFormat;
+import java.util.Date;
+
+/**
+ * Foreground service that keeps the microphone open and listens (offline) for "yes".
+ * When it hears it, it asks ClickService to press the chosen button.
+ */
+public class ListenService extends Service implements RecognitionListener {
+
+    static final String ACTION_STOP = "com.example.yestapper.STOP";
+    private static final String CHANNEL_ID = "listening";
+    private static final int NOTIFICATION_ID = 1;
+    private static final long COOLDOWN_MS = 1500;
+    private static final float SAMPLE_RATE = 16000f;
+    // Only "yes" or "something else" -> much fewer false hits than full dictation.
+    private static final String GRAMMAR = "[\"yes\", \"[unk]\"]";
+
+    /** True while the service is alive. Read by MainActivity to show GO/STOP. */
+    static volatile boolean running;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private Model model;
+    private Recognizer recognizer;
+    private SpeechService speech;
+    private volatile boolean destroyed;
+    private long lastTrigger;
+    private boolean pressedThisPhrase;
+
+    private String targetText;
+    private int[] fallbackXY;
+    private boolean quick;
+    private boolean stopAfter;
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        NotificationChannel ch = new NotificationChannel(
+                CHANNEL_ID, "Listening", NotificationManager.IMPORTANCE_LOW);
+        ch.setDescription("Shown while Yes Tapper is listening for \"yes\"");
+        getSystemService(NotificationManager.class).createNotificationChannel(ch);
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
+        // Must go foreground right away (within a few seconds of startForegroundService).
+        startForeground(NOTIFICATION_ID, buildNotification("Starting…"),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+
+        if (running) { // already listening
+            if (speech != null) updateNotification(listeningText());
+            return START_NOT_STICKY;
+        }
+        running = true;
+
+        targetText = Prefs.targetText(this);
+        fallbackXY = Prefs.parseXY(Prefs.fallbackXY(this));
+        quick = Prefs.quick(this);
+        stopAfter = Prefs.stopAfter(this);
+
+        if (!ModelManager.isReady(this)) {
+            fail("Voice model isn't downloaded yet. Open Yes Tapper and download it.");
+            return START_NOT_STICKY;
+        }
+
+        updateNotification("Loading voice model…");
+        new Thread(() -> {
+            try {
+                Model m = new Model(ModelManager.modelDir(this).getAbsolutePath());
+                Recognizer r = new Recognizer(m, SAMPLE_RATE, GRAMMAR);
+                SpeechService s = new SpeechService(r, SAMPLE_RATE);
+                main.post(() -> {
+                    model = m;
+                    recognizer = r;
+                    speech = s;
+                    if (destroyed) {
+                        releaseRecognizer();
+                        return;
+                    }
+                    speech.startListening(this);
+                    updateNotification(listeningText());
+                });
+            } catch (Exception e) {
+                main.post(() -> fail("Couldn't start listening: " + e.getMessage()));
+            }
+        }, "vosk-loader").start();
+
+        return START_NOT_STICKY;
+    }
+
+    @Override
+    public void onDestroy() {
+        destroyed = true;
+        running = false;
+        releaseRecognizer();
+        super.onDestroy();
+    }
+
+    private void releaseRecognizer() {
+        if (speech != null) {
+            speech.stop();
+            speech.shutdown();
+            speech = null;
+        }
+        if (recognizer != null) {
+            recognizer.close();
+            recognizer = null;
+        }
+        if (model != null) {
+            model.close();
+            model = null;
+        }
+    }
+
+    // ---- RecognitionListener (Vosk calls these on the main thread) ----
+
+    @Override
+    public void onPartialResult(String hypothesis) {
+        if (!quick || pressedThisPhrase) return;
+        if (saysYes(hypothesis, "partial")) {
+            pressedThisPhrase = true;
+            trigger();
+        }
+    }
+
+    @Override
+    public void onResult(String hypothesis) {
+        handleFinal(hypothesis);
+    }
+
+    @Override
+    public void onFinalResult(String hypothesis) {
+        handleFinal(hypothesis);
+    }
+
+    private void handleFinal(String hypothesis) {
+        boolean alreadyPressed = pressedThisPhrase;
+        pressedThisPhrase = false; // next phrase starts fresh
+        if (!alreadyPressed && saysYes(hypothesis, "text")) trigger();
+    }
+
+    @Override
+    public void onError(Exception e) {
+        updateNotification("Microphone problem: " + e.getMessage());
+    }
+
+    @Override
+    public void onTimeout() {}
+
+    // ---- Helpers ----
+
+    private static boolean saysYes(String json, String key) {
+        if (json == null) return false;
+        try {
+            String text = new JSONObject(json).optString(key, "");
+            for (String word : text.trim().split("\\s+")) {
+                if (word.equals("yes")) return true;
+            }
+        } catch (JSONException ignored) {
+        }
+        return false;
+    }
+
+    private void trigger() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastTrigger < COOLDOWN_MS) return;
+        lastTrigger = now;
+
+        String time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date());
+        ClickService clicker = ClickService.get();
+        if (clicker == null) {
+            buzz(false);
+            updateNotification("Heard \"yes\", but the click service is off. Turn it on in Accessibility settings.");
+            return;
+        }
+
+        String result = clicker.clickTarget(targetText, fallbackXY);
+        if (result != null) {
+            buzz(true);
+            if (stopAfter) {
+                Toast.makeText(this, result + ". Stopped listening.", Toast.LENGTH_SHORT).show();
+                stopSelf();
+            } else {
+                updateNotification(result + " at " + time + ". Still listening.");
+            }
+        } else {
+            buzz(false);
+            updateNotification("Heard \"yes\" at " + time + ", but couldn't find \""
+                    + targetText + "\" on screen.");
+        }
+    }
+
+    private String listeningText() {
+        return "Listening for \"yes\" → press \"" + targetText + "\"";
+    }
+
+    private void fail(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        stopSelf();
+    }
+
+    private void buzz(boolean ok) {
+        Vibrator v = getSystemService(Vibrator.class);
+        if (v == null || !v.hasVibrator()) return;
+        if (ok) {
+            v.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE));
+        } else {
+            v.vibrate(VibrationEffect.createWaveform(new long[] {0, 70, 90, 70}, -1));
+        }
+    }
+
+    private Notification buildNotification(String text) {
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+                new Intent(this, ListenService.class).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("Yes Tapper is listening")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null, "Stop", stop).build())
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build();
+    }
+
+    private void updateNotification(String text) {
+        if (destroyed) return;
+        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, buildNotification(text));
+    }
+}
