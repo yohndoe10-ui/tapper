@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Yes Tapper</string>
     <string name="accessibility_label">Yes Tapper (tap on \"yes\")</string>
-    <string name="accessibility_description">Lets Yes Tapper press the button you chose (for example Start) in another app when you say \"yes\" while listening is on. It only looks at the screen at that moment to find the button, and it doesn\'t store or send anything.</string>
+    <string name="accessibility_description">Lets Yes Tapper tap the screen position you set when you say \"yes\" while listening is on. It doesn\'t read your screen or store anything.</string>
 </resources>

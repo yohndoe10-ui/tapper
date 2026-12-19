@@ -4,17 +4,14 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Intent;
 import android.graphics.Path;
-import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
+import android.util.DisplayMetrics;
+import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityWindowInfo;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
- * Accessibility service that presses a button in whatever app is on screen.
- * It does nothing on its own; ListenService calls clickTarget() when it hears "yes".
+ * Accessibility service that taps one spot on the screen.
+ * It does nothing on its own; ListenService calls tapAt() when it hears "yes".
  */
 public class ClickService extends AccessibilityService {
 
@@ -44,85 +41,32 @@ public class ClickService extends AccessibilityService {
     }
 
     @Override
-    public void onAccessibilityEvent(AccessibilityEvent event) {
-        // Not needed: we only look at the screen when asked to press something.
-    }
+    public void onAccessibilityEvent(AccessibilityEvent event) {}
 
     @Override
     public void onInterrupt() {}
 
     /**
-     * Presses the on-screen element whose text (or label) matches {@code text}.
-     * If it can't be found and {@code fallbackXY} is set, taps that spot instead.
+     * Taps once at a position. Values from 0 to 1 are fractions of the full screen
+     * (WEditor style, e.g. 0.102, 0.154); larger values are treated as pixels.
      *
-     * @return what was done, or null if nothing could be pressed.
+     * @return the pixel position tapped, or null if the tap couldn't be sent.
      */
-    String clickTarget(String text, int[] fallbackXY) {
-        if (text != null && !text.trim().isEmpty()) {
-            String wanted = text.trim();
-            AccessibilityNodeInfo node = findNode(wanted);
-            if (node != null) {
-                AccessibilityNodeInfo clickable = node;
-                while (clickable != null && !clickable.isClickable()) {
-                    clickable = clickable.getParent();
-                }
-                if (clickable != null
-                        && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    return "Pressed \"" + wanted + "\"";
-                }
-                // Some apps (games, custom views) ignore click actions; tap its centre instead.
-                Rect r = new Rect();
-                node.getBoundsInScreen(r);
-                if (!r.isEmpty() && tap(r.centerX(), r.centerY())) {
-                    return "Tapped \"" + wanted + "\"";
-                }
-            }
-        }
-        if (fallbackXY != null && tap(fallbackXY[0], fallbackXY[1])) {
-            return "Tapped backup spot " + fallbackXY[0] + "," + fallbackXY[1];
-        }
-        return null;
-    }
+    int[] tapAt(double[] pos) {
+        DisplayMetrics dm = new DisplayMetrics();
+        Display display = getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        display.getRealMetrics(dm); // full screen incl. status/nav bars, follows rotation
+        boolean fractions = pos[0] <= 1.0 && pos[1] <= 1.0;
+        int x = (int) Math.round(fractions ? pos[0] * dm.widthPixels : pos[0]);
+        int y = (int) Math.round(fractions ? pos[1] * dm.heightPixels : pos[1]);
+        x = Math.max(0, Math.min(x, dm.widthPixels - 1));
+        y = Math.max(0, Math.min(y, dm.heightPixels - 1));
 
-    private AccessibilityNodeInfo findNode(String wanted) {
-        List<AccessibilityNodeInfo> roots = new ArrayList<>();
-        AccessibilityNodeInfo active = getRootInActiveWindow();
-        if (active != null) roots.add(active);
-        for (AccessibilityWindowInfo w : getWindows()) {
-            if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
-            AccessibilityNodeInfo r = w.getRoot();
-            if (r != null) roots.add(r);
-        }
-
-        String me = getPackageName();
-        AccessibilityNodeInfo partialMatch = null;
-        for (AccessibilityNodeInfo root : roots) {
-            CharSequence pkg = root.getPackageName();
-            if (pkg != null && me.contentEquals(pkg)) continue; // never press our own buttons
-            // Matches text and content descriptions, case-insensitive, "contains".
-            List<AccessibilityNodeInfo> hits = root.findAccessibilityNodeInfosByText(wanted);
-            if (hits == null) continue;
-            for (AccessibilityNodeInfo n : hits) {
-                if (!n.isVisibleToUser() || !n.isEnabled()) continue;
-                if (exactMatch(n.getText(), wanted) || exactMatch(n.getContentDescription(), wanted)) {
-                    return n;
-                }
-                if (partialMatch == null) partialMatch = n;
-            }
-        }
-        return partialMatch;
-    }
-
-    private static boolean exactMatch(CharSequence cs, String wanted) {
-        return cs != null && cs.toString().trim().equalsIgnoreCase(wanted);
-    }
-
-    private boolean tap(int x, int y) {
         Path path = new Path();
         path.moveTo(x, y);
-        GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 60))
+        GestureDescription tap = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 50))
                 .build();
-        return dispatchGesture(gesture, null, null);
+        return dispatchGesture(tap, null, null) ? new int[] {x, y} : null;
     }
 }

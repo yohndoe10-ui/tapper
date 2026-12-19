@@ -32,8 +32,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button downloadButton;
     private Button goButton;
-    private EditText targetText;
-    private EditText fallbackXY;
+    private EditText coord;
     private CheckBox quickTrigger;
     private CheckBox stopAfter;
     private volatile boolean downloading;
@@ -56,13 +55,11 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         downloadButton = findViewById(R.id.downloadButton);
         goButton = findViewById(R.id.goButton);
-        targetText = findViewById(R.id.targetText);
-        fallbackXY = findViewById(R.id.fallbackXY);
+        coord = findViewById(R.id.coord);
         quickTrigger = findViewById(R.id.quickTrigger);
         stopAfter = findViewById(R.id.stopAfter);
 
-        targetText.setText(Prefs.targetText(this));
-        fallbackXY.setText(Prefs.fallbackXY(this));
+        coord.setText(Prefs.coord(this));
         quickTrigger.setChecked(Prefs.quick(this));
         stopAfter.setChecked(Prefs.stopAfter(this));
 
@@ -108,8 +105,7 @@ public class MainActivity extends Activity {
 
     private void saveSettings() {
         Prefs.get(this).edit()
-                .putString(Prefs.TARGET_TEXT, targetText.getText().toString().trim())
-                .putString(Prefs.FALLBACK_XY, fallbackXY.getText().toString().trim())
+                .putString(Prefs.COORD, coord.getText().toString().trim())
                 .putBoolean(Prefs.QUICK, quickTrigger.isChecked())
                 .putBoolean(Prefs.STOP_AFTER, stopAfter.isChecked())
                 .apply();
@@ -150,14 +146,8 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String text = targetText.getText().toString().trim();
-        if (text.isEmpty() && Prefs.parseXY(fallbackXY.getText().toString()) == null) {
-            Toast.makeText(this, "Type the button's text (e.g. Start) first", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String xy = fallbackXY.getText().toString().trim();
-        if (!xy.isEmpty() && Prefs.parseXY(xy) == null) {
-            Toast.makeText(this, "Backup spot should look like 540,1800", Toast.LENGTH_SHORT).show();
+        if (Prefs.parseCoord(coord.getText().toString()) == null) {
+            Toast.makeText(this, "Type the tap position like (0.102, 0.154)", Toast.LENGTH_LONG).show();
             return;
         }
 

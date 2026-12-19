@@ -50,8 +50,8 @@ public class ListenService extends Service implements RecognitionListener {
     private long lastTrigger;
     private boolean pressedThisPhrase;
 
-    private String targetText;
-    private int[] fallbackXY;
+    private String coordText;
+    private double[] coord;
     private boolean quick;
     private boolean stopAfter;
 
@@ -86,11 +86,15 @@ public class ListenService extends Service implements RecognitionListener {
         }
         running = true;
 
-        targetText = Prefs.targetText(this);
-        fallbackXY = Prefs.parseXY(Prefs.fallbackXY(this));
+        coordText = Prefs.coord(this);
+        coord = Prefs.parseCoord(coordText);
         quick = Prefs.quick(this);
         stopAfter = Prefs.stopAfter(this);
 
+        if (coord == null) {
+            fail("Set the tap position first, like (0.102, 0.154).");
+            return START_NOT_STICKY;
+        }
         if (!ModelManager.isReady(this)) {
             fail("Voice model isn't downloaded yet. Open Yes Tapper and download it.");
             return START_NOT_STICKY;
@@ -207,9 +211,10 @@ public class ListenService extends Service implements RecognitionListener {
             return;
         }
 
-        String result = clicker.clickTarget(targetText, fallbackXY);
-        if (result != null) {
+        int[] px = clicker.tapAt(coord);
+        if (px != null) {
             buzz(true);
+            String result = "Tapped " + coordText + " (pixel " + px[0] + "," + px[1] + ")";
             if (stopAfter) {
                 Toast.makeText(this, result + ". Stopped listening.", Toast.LENGTH_SHORT).show();
                 stopSelf();
@@ -218,13 +223,12 @@ public class ListenService extends Service implements RecognitionListener {
             }
         } else {
             buzz(false);
-            updateNotification("Heard \"yes\" at " + time + ", but couldn't find \""
-                    + targetText + "\" on screen.");
+            updateNotification("Heard \"yes\" at " + time + ", but Android refused the tap.");
         }
     }
 
     private String listeningText() {
-        return "Listening for \"yes\" → press \"" + targetText + "\"";
+        return "Listening for \"yes\" → tap " + coordText;
     }
 
     private void fail(String message) {

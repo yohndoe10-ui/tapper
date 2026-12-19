@@ -21,7 +21,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Say &quot;yes&quot; and it presses a button in another app."
+            android:text="Say &quot;yes&quot; and it taps a spot on the screen."
             android:textSize="15sp" />
 
         <TextView
@@ -73,30 +73,22 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="3. What to press"
+            android:text="3. Where to tap"
             android:textSize="18sp"
             android:textStyle="bold" />
 
         <EditText
-            android:id="@+id/targetText"
+            android:id="@+id/coord"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:hint="Button text, e.g. Start"
-            android:inputType="text"
-            android:importantForAutofill="no" />
-
-        <EditText
-            android:id="@+id/fallbackXY"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Backup: tap this spot if text isn't found (x,y), optional"
+            android:hint="(0.102, 0.154)"
             android:inputType="text"
             android:importantForAutofill="no" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Only fill in the backup spot if the button has no readable text (some games). Find x,y with Developer options → Pointer location."
+            android:text="Paste the position from WEditor. Each &quot;yes&quot; taps there once."
             android:textSize="13sp" />
 
         <CheckBox
