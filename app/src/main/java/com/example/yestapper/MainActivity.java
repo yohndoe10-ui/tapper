@@ -33,6 +33,8 @@ public class MainActivity extends Activity {
     private Button downloadButton;
     private Button goButton;
     private EditText coord;
+    private EditText delay;
+    private EditText coord2;
     private CheckBox quickTrigger;
     private CheckBox stopAfter;
     private volatile boolean downloading;
@@ -56,10 +58,14 @@ public class MainActivity extends Activity {
         downloadButton = findViewById(R.id.downloadButton);
         goButton = findViewById(R.id.goButton);
         coord = findViewById(R.id.coord);
+        delay = findViewById(R.id.delay);
+        coord2 = findViewById(R.id.coord2);
         quickTrigger = findViewById(R.id.quickTrigger);
         stopAfter = findViewById(R.id.stopAfter);
 
         coord.setText(Prefs.coord(this));
+        delay.setText(Prefs.delay(this));
+        coord2.setText(Prefs.coord2(this));
         quickTrigger.setChecked(Prefs.quick(this));
         stopAfter.setChecked(Prefs.stopAfter(this));
 
@@ -106,6 +112,8 @@ public class MainActivity extends Activity {
     private void saveSettings() {
         Prefs.get(this).edit()
                 .putString(Prefs.COORD, coord.getText().toString().trim())
+                .putString(Prefs.DELAY, delay.getText().toString().trim())
+                .putString(Prefs.COORD2, coord2.getText().toString().trim())
                 .putBoolean(Prefs.QUICK, quickTrigger.isChecked())
                 .putBoolean(Prefs.STOP_AFTER, stopAfter.isChecked())
                 .apply();
@@ -148,6 +156,17 @@ public class MainActivity extends Activity {
 
         if (Prefs.parseCoord(coord.getText().toString()) == null) {
             Toast.makeText(this, "Type the tap position like (0.102, 0.154)", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        if (Prefs.parseDelayMs(delay.getText().toString()) < 0) {
+            Toast.makeText(this, "Delay should be a number of seconds, like 1 or 0.5", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String second = coord2.getText().toString().trim();
+        if (!second.isEmpty() && Prefs.parseCoord(second) == null) {
+            Toast.makeText(this, "Second position should look like (0.102, 0.154), or leave it empty",
+                    Toast.LENGTH_LONG).show();
             return;
         }
 

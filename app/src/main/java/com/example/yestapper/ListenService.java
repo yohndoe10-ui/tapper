@@ -52,6 +52,10 @@ public class ListenService extends Service implements RecognitionListener {
 
     private String coordText;
     private double[] coord;
+    private String coord2Text;
+    private double[] coord2; // null = single tap only
+    private long delayMs;
+    private boolean sequenceRunning;
     private boolean quick;
     private boolean stopAfter;
 
@@ -88,11 +92,19 @@ public class ListenService extends Service implements RecognitionListener {
 
         coordText = Prefs.coord(this);
         coord = Prefs.parseCoord(coordText);
+        coord2Text = Prefs.coord2(this).trim();
+        coord2 = coord2Text.isEmpty() ? null : Prefs.parseCoord(coord2Text);
+        delayMs = Prefs.parseDelayMs(Prefs.delay(this));
+        if (delayMs < 0) delayMs = 1000;
         quick = Prefs.quick(this);
         stopAfter = Prefs.stopAfter(this);
 
         if (coord == null) {
             fail("Set the tap position first, like (0.102, 0.154).");
+            return START_NOT_STICKY;
+        }
+        if (!coord2Text.isEmpty() && coord2 == null) {
+            fail("Second tap position should look like (0.102, 0.154), or leave it empty.");
             return START_NOT_STICKY;
         }
         if (!ModelManager.isReady(this)) {
@@ -129,6 +141,7 @@ public class ListenService extends Service implements RecognitionListener {
     public void onDestroy() {
         destroyed = true;
         running = false;
+        main.removeCallbacksAndMessages(null); // cancel a pending second tap
         releaseRecognizer();
         super.onDestroy();
     }
@@ -199,11 +212,11 @@ public class ListenService extends Service implements RecognitionListener {
     }
 
     private void trigger() {
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastTrigger < COOLDOWN_MS) return;
-        lastTrigger = now;
+        if (sequenceRunning) return; // still waiting to do the second tap
+        long t = SystemClock.elapsedRealtime();
+        if (t - lastTrigger < COOLDOWN_MS) return;
+        lastTrigger = t;
 
-        String time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date());
         ClickService clicker = ClickService.get();
         if (clicker == null) {
             buzz(false);
@@ -211,24 +224,57 @@ public class ListenService extends Service implements RecognitionListener {
             return;
         }
 
-        int[] px = clicker.tapAt(coord);
-        if (px != null) {
-            buzz(true);
-            String result = "Tapped " + coordText + " (pixel " + px[0] + "," + px[1] + ")";
-            if (stopAfter) {
-                Toast.makeText(this, result + ". Stopped listening.", Toast.LENGTH_SHORT).show();
-                stopSelf();
-            } else {
-                updateNotification(result + " at " + time + ". Still listening.");
-            }
-        } else {
+        // Tap 1
+        if (clicker.tapAt(coord) == null) {
             buzz(false);
-            updateNotification("Heard \"yes\" at " + time + ", but Android refused the tap.");
+            updateNotification("Heard \"yes\" at " + now() + ", but Android refused tap 1.");
+            return;
+        }
+        if (coord2 == null) {
+            finished("Tapped " + coordText);
+            return;
+        }
+
+        // Tap 2, after the delay
+        sequenceRunning = true;
+        updateNotification("Tapped " + coordText + ", tapping " + coord2Text + " in "
+                + formatSecs(delayMs) + "…");
+        main.postDelayed(() -> {
+            sequenceRunning = false;
+            if (destroyed) return;
+            lastTrigger = SystemClock.elapsedRealtime(); // cooldown counts from the last tap
+            ClickService c = ClickService.get();
+            if (c == null || c.tapAt(coord2) == null) {
+                buzz(false);
+                updateNotification("Tapped " + coordText + ", but Android refused tap 2 at " + now() + ".");
+                return;
+            }
+            finished("Tapped " + coordText + ", then " + coord2Text);
+        }, delayMs);
+    }
+
+    private void finished(String result) {
+        buzz(true);
+        if (stopAfter) {
+            Toast.makeText(this, result + ". Stopped listening.", Toast.LENGTH_SHORT).show();
+            stopSelf();
+        } else {
+            updateNotification(result + " at " + now() + ". Still listening.");
         }
     }
 
+    private static String now() {
+        return DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date());
+    }
+
+    private static String formatSecs(long ms) {
+        double s = ms / 1000.0;
+        return (s == Math.rint(s) ? String.valueOf((long) s) : String.valueOf(s)) + "s";
+    }
+
     private String listeningText() {
-        return "Listening for \"yes\" → tap " + coordText;
+        return "Listening for \"yes\" → tap " + coordText
+                + (coord2 == null ? "" : ", wait " + formatSecs(delayMs) + ", tap " + coord2Text);
     }
 
     private void fail(String message) {

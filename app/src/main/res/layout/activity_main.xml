@@ -73,9 +73,15 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="3. Where to tap"
+            android:text="3. Taps"
             android:textSize="18sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="First tap position"
+            android:textSize="14sp" />
 
         <EditText
             android:id="@+id/coord"
@@ -88,7 +94,37 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Paste the position from WEditor. Each &quot;yes&quot; taps there once."
+            android:layout_marginTop="12dp"
+            android:text="Wait between taps (seconds)"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/delay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="1"
+            android:inputType="numberDecimal"
+            android:importantForAutofill="no" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Second tap position (leave empty for one tap only)"
+            android:textSize="14sp" />
+
+        <EditText
+            android:id="@+id/coord2"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="(0.500, 0.800)"
+            android:inputType="text"
+            android:importantForAutofill="no" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Paste positions from WEditor. Each &quot;yes&quot;: tap 1, wait, tap 2."
             android:textSize="13sp" />
 
         <CheckBox
