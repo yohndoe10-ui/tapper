@@ -1,176 +1,169 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:orientation="vertical">
 
+    <!-- Tab bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Yes Tapper"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Say your trigger phrase and it taps the screen."
-            android:textSize="15sp" />
-
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:textSize="15sp"
-            android:lineSpacingExtra="4dp" />
-
-        <!-- Step 1 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="1. Voice model"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+        android:orientation="horizontal"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="8dp">
 
         <Button
-            android:id="@+id/downloadButton"
-            android:layout_width="match_parent"
+            android:id="@+id/tabHome"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Download voice model (about 40 MB, one time)" />
-
-        <!-- Step 2 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="2. Turn on the click service"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:layout_weight="1"
+            android:text="Home"
+            android:textSize="13sp" />
 
         <Button
-            android:id="@+id/accessibilityButton"
-            android:layout_width="match_parent"
+            android:id="@+id/tab1"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Open Accessibility settings" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Go to Installed apps (or Downloaded apps) → Yes Tapper → turn it on. If the switch is greyed out: open your phone's Settings → Apps → Yes Tapper → ⋮ menu (top right) → Allow restricted settings, then try again."
+            android:layout_weight="1"
+            android:text="Trigger 1"
             android:textSize="13sp" />
-
-        <!-- Step 3 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="3. Trigger phrase"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/trigger"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="yes"
-            android:inputType="text"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="One word or a few, e.g. ready set go. Separate alternatives with commas, e.g. yes, go now. Write numbers as words."
-            android:textSize="13sp" />
-
-        <!-- Step 4 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="4. Taps"
-            android:textSize="18sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="First tap position"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/coord"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="(0.102, 0.154)"
-            android:inputType="text"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Wait between taps (seconds)"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/delay"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="1"
-            android:inputType="numberDecimal"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Second tap position (leave empty for one tap only)"
-            android:textSize="14sp" />
-
-        <EditText
-            android:id="@+id/coord2"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="(0.500, 0.800)"
-            android:inputType="text"
-            android:importantForAutofill="no" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Paste positions from WEditor. Each time you say it: tap 1, wait, tap 2."
-            android:textSize="13sp" />
-
-        <CheckBox
-            android:id="@+id/quickTrigger"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="React faster (presses mid-word; more accidental presses)" />
-
-        <CheckBox
-            android:id="@+id/stopAfter"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Stop listening after one press" />
 
         <Button
-            android:id="@+id/goButton"
-            android:layout_width="match_parent"
-            android:layout_height="80dp"
-            android:layout_marginTop="24dp"
-            android:text="GO"
-            android:textSize="24sp"
-            android:textStyle="bold" />
+            android:id="@+id/tab2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Trigger 2"
+            android:textSize="13sp" />
 
+        <Button
+            android:id="@+id/tab3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Trigger 3"
+            android:textSize="13sp" />
     </LinearLayout>
-</ScrollView>
+
+    <ScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="20dp">
+
+            <!-- Home tab -->
+            <LinearLayout
+                android:id="@+id/pageHome"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Yes Tapper"
+                    android:textSize="26sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Say a trigger phrase and it taps the screen. Set up the phrases in the Trigger tabs."
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:lineSpacingExtra="4dp"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="1. Voice model"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/downloadButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Download voice model (about 40 MB, one time)" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="2. Turn on the click service"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/accessibilityButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Open Accessibility settings" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Go to Installed apps (or Downloaded apps) → Yes Tapper → turn it on. If the switch is greyed out: open your phone's Settings → Apps → Yes Tapper → ⋮ menu (top right) → Allow restricted settings, then try again."
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="Options"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <CheckBox
+                    android:id="@+id/quickTrigger"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="React faster (taps mid-phrase; more accidental taps)" />
+
+                <CheckBox
+                    android:id="@+id/stopAfter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Stop listening after one trigger" />
+
+                <Button
+                    android:id="@+id/goButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="80dp"
+                    android:layout_marginTop="24dp"
+                    android:text="GO"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <include
+                android:id="@+id/page1"
+                layout="@layout/trigger_tab"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/page2"
+                layout="@layout/trigger_tab"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/page3"
+                layout="@layout/trigger_tab"
+                android:visibility="gone" />
+        </FrameLayout>
+    </ScrollView>
+</LinearLayout>

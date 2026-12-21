@@ -24,12 +24,13 @@ import org.vosk.android.RecognitionListener;
 import org.vosk.android.SpeechService;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
 /**
- * Foreground service that keeps the microphone open and listens (offline) for the trigger phrase.
- * When it hears it, it asks ClickService to press the chosen button.
+ * Foreground service that keeps the microphone open and listens (offline) for the
+ * trigger phrases. Each phrase runs its own taps through ClickService.
  */
 public class ListenService extends Service implements RecognitionListener {
 
@@ -49,15 +50,9 @@ public class ListenService extends Service implements RecognitionListener {
     private volatile boolean destroyed;
     private long lastTrigger;
     private boolean pressedThisPhrase;
-
-    private List<String> phrases;
-    private String triggerLabel; // for messages, e.g. "go now"
-    private String coordText;
-    private double[] coord;
-    private String coord2Text;
-    private double[] coord2; // null = single tap only
-    private long delayMs;
     private boolean sequenceRunning;
+
+    private final List<Trigger> triggers = new ArrayList<>();
     private boolean quick;
     private boolean stopAfter;
 
@@ -71,7 +66,7 @@ public class ListenService extends Service implements RecognitionListener {
         super.onCreate();
         NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, "Listening", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("Shown while Yes Tapper is listening for your trigger phrase");
+        ch.setDescription("Shown while Yes Tapper is listening for your trigger phrases");
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }
 
@@ -92,24 +87,16 @@ public class ListenService extends Service implements RecognitionListener {
         }
         running = true;
 
-        phrases = Prefs.parsePhrases(Prefs.trigger(this));
-        if (phrases.isEmpty()) phrases.add("yes");
-        triggerLabel = "\"" + String.join("\" or \"", phrases) + "\"";
-        coordText = Prefs.coord(this);
-        coord = Prefs.parseCoord(coordText);
-        coord2Text = Prefs.coord2(this).trim();
-        coord2 = coord2Text.isEmpty() ? null : Prefs.parseCoord(coord2Text);
-        delayMs = Prefs.parseDelayMs(Prefs.delay(this));
-        if (delayMs < 0) delayMs = 1000;
+        triggers.clear();
+        for (int n = 1; n <= Prefs.SLOTS; n++) {
+            Trigger t = Trigger.load(this, n);
+            if (t != null) triggers.add(t);
+        }
         quick = Prefs.quick(this);
         stopAfter = Prefs.stopAfter(this);
 
-        if (coord == null) {
-            fail("Set the tap position first, like (0.102, 0.154).");
-            return START_NOT_STICKY;
-        }
-        if (!coord2Text.isEmpty() && coord2 == null) {
-            fail("Second tap position should look like (0.102, 0.154), or leave it empty.");
+        if (triggers.isEmpty()) {
+            fail("Set up at least one trigger tab (phrase and first tap position).");
             return START_NOT_STICKY;
         }
         if (!ModelManager.isReady(this)) {
@@ -121,10 +108,12 @@ public class ListenService extends Service implements RecognitionListener {
         new Thread(() -> {
             try {
                 Model m = new Model(ModelManager.modelDir(this).getAbsolutePath());
-                // Only the trigger phrase(s) or "something else": far fewer false hits
+                // Only the trigger phrases or "something else": far fewer false hits
                 // than full dictation.
                 JSONArray grammar = new JSONArray();
-                for (String p : phrases) grammar.put(p);
+                for (Trigger t : triggers) {
+                    for (String p : t.phrases) grammar.put(p);
+                }
                 grammar.put("[unk]");
                 Recognizer r = new Recognizer(m, SAMPLE_RATE, grammar.toString());
                 SpeechService s = new SpeechService(r, SAMPLE_RATE);
@@ -177,9 +166,10 @@ public class ListenService extends Service implements RecognitionListener {
     @Override
     public void onPartialResult(String hypothesis) {
         if (!quick || pressedThisPhrase) return;
-        if (saysPhrase(hypothesis, "partial")) {
+        Trigger t = match(hypothesis, "partial");
+        if (t != null) {
             pressedThisPhrase = true;
-            trigger();
+            run(t);
         }
     }
 
@@ -196,7 +186,9 @@ public class ListenService extends Service implements RecognitionListener {
     private void handleFinal(String hypothesis) {
         boolean alreadyPressed = pressedThisPhrase;
         pressedThisPhrase = false; // next phrase starts fresh
-        if (!alreadyPressed && saysPhrase(hypothesis, "text")) trigger();
+        if (alreadyPressed) return;
+        Trigger t = match(hypothesis, "text");
+        if (t != null) run(t);
     }
 
     @Override
@@ -209,58 +201,70 @@ public class ListenService extends Service implements RecognitionListener {
 
     // ---- Helpers ----
 
-    private boolean saysPhrase(String json, String key) {
-        if (json == null) return false;
+    /** The trigger whose phrase was heard. If several match, the longest phrase wins. */
+    private Trigger match(String json, String key) {
+        if (json == null) return null;
+        String text;
         try {
-            String text = " " + Prefs.normalize(new JSONObject(json).optString(key, "")) + " ";
-            for (String p : phrases) {
-                if (text.contains(" " + p + " ")) return true;
-            }
-        } catch (JSONException ignored) {
+            text = " " + Prefs.normalize(new JSONObject(json).optString(key, "")) + " ";
+        } catch (JSONException e) {
+            return null;
         }
-        return false;
+        Trigger best = null;
+        int bestLen = 0;
+        for (Trigger t : triggers) {
+            for (String p : t.phrases) {
+                if (p.length() > bestLen && text.contains(" " + p + " ")) {
+                    best = t;
+                    bestLen = p.length();
+                }
+            }
+        }
+        return best;
     }
 
-    private void trigger() {
-        if (sequenceRunning) return; // still waiting to do the second tap
-        long t = SystemClock.elapsedRealtime();
-        if (t - lastTrigger < COOLDOWN_MS) return;
-        lastTrigger = t;
+    private void run(Trigger t) {
+        if (sequenceRunning) return; // still waiting to do a second tap
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastTrigger < COOLDOWN_MS) return;
+        lastTrigger = now;
 
         ClickService clicker = ClickService.get();
         if (clicker == null) {
             buzz(false);
-            updateNotification("Heard " + triggerLabel + ", but the click service is off. Turn it on in Accessibility settings.");
+            updateNotification("Heard " + t.label() + ", but the click service is off. "
+                    + "Turn it on in Accessibility settings.");
             return;
         }
 
         // Tap 1
-        if (clicker.tapAt(coord) == null) {
+        if (clicker.tapAt(t.coord) == null) {
             buzz(false);
-            updateNotification("Heard " + triggerLabel + " at " + now() + ", but Android refused tap 1.");
+            updateNotification("Heard " + t.label() + " at " + clock() + ", but Android refused tap 1.");
             return;
         }
-        if (coord2 == null) {
-            finished("Tapped " + coordText);
+        if (t.coord2 == null) {
+            finished(t.label() + ": tapped " + t.coordText);
             return;
         }
 
         // Tap 2, after the delay
         sequenceRunning = true;
-        updateNotification("Tapped " + coordText + ", tapping " + coord2Text + " in "
-                + formatSecs(delayMs) + "…");
+        updateNotification(t.label() + ": tapped " + t.coordText + ", tapping " + t.coord2Text
+                + " in " + formatSecs(t.delayMs) + "…");
         main.postDelayed(() -> {
             sequenceRunning = false;
             if (destroyed) return;
             lastTrigger = SystemClock.elapsedRealtime(); // cooldown counts from the last tap
             ClickService c = ClickService.get();
-            if (c == null || c.tapAt(coord2) == null) {
+            if (c == null || c.tapAt(t.coord2) == null) {
                 buzz(false);
-                updateNotification("Tapped " + coordText + ", but Android refused tap 2 at " + now() + ".");
+                updateNotification(t.label() + ": tapped " + t.coordText
+                        + ", but Android refused tap 2 at " + clock() + ".");
                 return;
             }
-            finished("Tapped " + coordText + ", then " + coord2Text);
-        }, delayMs);
+            finished(t.label() + ": tapped " + t.coordText + ", then " + t.coord2Text);
+        }, t.delayMs);
     }
 
     private void finished(String result) {
@@ -269,11 +273,11 @@ public class ListenService extends Service implements RecognitionListener {
             Toast.makeText(this, result + ". Stopped listening.", Toast.LENGTH_SHORT).show();
             stopSelf();
         } else {
-            updateNotification(result + " at " + now() + ". Still listening.");
+            updateNotification(result + " at " + clock() + ". Still listening.");
         }
     }
 
-    private static String now() {
+    private static String clock() {
         return DateFormat.getTimeInstance(DateFormat.MEDIUM).format(new Date());
     }
 
@@ -283,8 +287,9 @@ public class ListenService extends Service implements RecognitionListener {
     }
 
     private String listeningText() {
-        return "Listening for " + triggerLabel + " → tap " + coordText
-                + (coord2 == null ? "" : ", wait " + formatSecs(delayMs) + ", tap " + coord2Text);
+        StringBuilder sb = new StringBuilder("Listening for:");
+        for (Trigger t : triggers) sb.append("\n• ").append(t.label());
+        return sb.toString();
     }
 
     private void fail(String message) {

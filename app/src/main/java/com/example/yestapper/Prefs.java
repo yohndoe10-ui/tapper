@@ -10,10 +10,12 @@ import java.util.Locale;
 /** Small wrapper around the app's saved settings. */
 final class Prefs {
     private static final String FILE = "settings";
-    static final String TRIGGER = "trigger";
+    static final int SLOTS = 3; // number of trigger tabs
+
+    static final String PHRASE = "trigger";
     static final String COORD = "coord";
-    static final String COORD2 = "coord2";
     static final String DELAY = "delay";
+    static final String COORD2 = "coord2";
     static final String QUICK = "quick";
     static final String STOP_AFTER = "stop_after";
 
@@ -23,9 +25,47 @@ final class Prefs {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
-    static String trigger(Context c) {
-        return get(c).getString(TRIGGER, "yes");
+    // ---- Per-trigger settings (n = 1..3) ----
+
+    static String phrase(Context c, int n) {
+        return slot(c, PHRASE, n, n == 1 ? "yes" : "");
     }
+
+    static String coord(Context c, int n) {
+        return slot(c, COORD, n, "");
+    }
+
+    static String delay(Context c, int n) {
+        return slot(c, DELAY, n, "1");
+    }
+
+    static String coord2(Context c, int n) {
+        return slot(c, COORD2, n, "");
+    }
+
+    static void putSlot(SharedPreferences.Editor e, String base, int n, String value) {
+        e.putString(base + "_" + n, value);
+    }
+
+    private static String slot(Context c, String base, int n, String def) {
+        SharedPreferences p = get(c);
+        String key = base + "_" + n;
+        if (p.contains(key)) return p.getString(key, def);
+        if (n == 1) return p.getString(base, def); // settings saved before there were tabs
+        return def;
+    }
+
+    // ---- Shared settings ----
+
+    static boolean quick(Context c) {
+        return get(c).getBoolean(QUICK, false);
+    }
+
+    static boolean stopAfter(Context c) {
+        return get(c).getBoolean(STOP_AFTER, false);
+    }
+
+    // ---- Parsing ----
 
     /** Lowercase, letters/digits/apostrophes only, single spaces. */
     static String normalize(String s) {
@@ -43,40 +83,6 @@ final class Prefs {
         return out;
     }
 
-    static String coord(Context c) {
-        return get(c).getString(COORD, "");
-    }
-
-    static String coord2(Context c) {
-        return get(c).getString(COORD2, "");
-    }
-
-    static String delay(Context c) {
-        return get(c).getString(DELAY, "1");
-    }
-
-    /** Parses seconds like "1", "0.5" or "2s" into milliseconds. -1 if invalid. */
-    static long parseDelayMs(String s) {
-        if (s == null) return -1;
-        String cleaned = s.trim().toLowerCase().replaceAll("s$", "").trim();
-        if (cleaned.isEmpty()) return -1;
-        try {
-            double secs = Double.parseDouble(cleaned);
-            if (secs < 0 || secs > 600 || Double.isNaN(secs)) return -1;
-            return Math.round(secs * 1000);
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
-
-    static boolean quick(Context c) {
-        return get(c).getBoolean(QUICK, false);
-    }
-
-    static boolean stopAfter(Context c) {
-        return get(c).getBoolean(STOP_AFTER, false);
-    }
-
     /** Parses "(0.102, 0.154)" or "0.102,0.154" (or pixels like "540, 1800"). Null if invalid. */
     static double[] parseCoord(String s) {
         if (s == null) return null;
@@ -90,6 +96,20 @@ final class Prefs {
             return new double[] {x, y};
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /** Parses seconds like "1", "0.5" or "2s" into milliseconds. -1 if invalid. */
+    static long parseDelayMs(String s) {
+        if (s == null) return -1;
+        String cleaned = s.trim().toLowerCase(Locale.ROOT).replaceAll("s$", "").trim();
+        if (cleaned.isEmpty()) return -1;
+        try {
+            double secs = Double.parseDouble(cleaned);
+            if (secs < 0 || secs > 600 || Double.isNaN(secs)) return -1;
+            return Math.round(secs * 1000);
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 }

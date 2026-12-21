@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Build;
@@ -17,6 +18,7 @@ import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -32,14 +34,19 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button downloadButton;
     private Button goButton;
-    private EditText trigger;
-    private EditText coord;
-    private EditText delay;
-    private EditText coord2;
     private CheckBox quickTrigger;
     private CheckBox stopAfter;
+    private ScrollView scroll;
     private volatile boolean downloading;
     private String downloadMessage;
+
+    // Index 0 = Home, 1..3 = trigger tabs.
+    private final Button[] tabButtons = new Button[Prefs.SLOTS + 1];
+    private final View[] pages = new View[Prefs.SLOTS + 1];
+    private final EditText[] phrase = new EditText[Prefs.SLOTS + 1];
+    private final EditText[] coord = new EditText[Prefs.SLOTS + 1];
+    private final EditText[] delay = new EditText[Prefs.SLOTS + 1];
+    private final EditText[] coord2 = new EditText[Prefs.SLOTS + 1];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,17 +65,41 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         downloadButton = findViewById(R.id.downloadButton);
         goButton = findViewById(R.id.goButton);
-        trigger = findViewById(R.id.trigger);
-        coord = findViewById(R.id.coord);
-        delay = findViewById(R.id.delay);
-        coord2 = findViewById(R.id.coord2);
         quickTrigger = findViewById(R.id.quickTrigger);
         stopAfter = findViewById(R.id.stopAfter);
+        scroll = findViewById(R.id.scroll);
 
-        trigger.setText(Prefs.trigger(this));
-        coord.setText(Prefs.coord(this));
-        delay.setText(Prefs.delay(this));
-        coord2.setText(Prefs.coord2(this));
+        tabButtons[0] = findViewById(R.id.tabHome);
+        tabButtons[1] = findViewById(R.id.tab1);
+        tabButtons[2] = findViewById(R.id.tab2);
+        tabButtons[3] = findViewById(R.id.tab3);
+        pages[0] = findViewById(R.id.pageHome);
+        pages[1] = findViewById(R.id.page1);
+        pages[2] = findViewById(R.id.page2);
+        pages[3] = findViewById(R.id.page3);
+
+        for (int n = 1; n <= Prefs.SLOTS; n++) {
+            View page = pages[n];
+            ((TextView) page.findViewById(R.id.tabTitle)).setText("Trigger " + n);
+            phrase[n] = page.findViewById(R.id.phrase);
+            coord[n] = page.findViewById(R.id.coord);
+            delay[n] = page.findViewById(R.id.delay);
+            coord2[n] = page.findViewById(R.id.coord2);
+            // The three tabs share view IDs, so don't let Android restore their text by ID
+            // (e.g. after rotation); it's always loaded from settings instead.
+            for (EditText f : new EditText[] {phrase[n], coord[n], delay[n], coord2[n]}) {
+                f.setSaveEnabled(false);
+            }
+            phrase[n].setText(Prefs.phrase(this, n));
+            coord[n].setText(Prefs.coord(this, n));
+            delay[n].setText(Prefs.delay(this, n));
+            coord2[n].setText(Prefs.coord2(this, n));
+        }
+        for (int i = 0; i < tabButtons.length; i++) {
+            final int tab = i;
+            tabButtons[i].setOnClickListener(v -> showTab(tab));
+        }
+
         quickTrigger.setChecked(Prefs.quick(this));
         stopAfter.setChecked(Prefs.stopAfter(this));
 
@@ -76,6 +107,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.accessibilityButton).setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         goButton.setOnClickListener(v -> onGoPressed());
+
+        showTab(0);
     }
 
     @Override
@@ -90,6 +123,16 @@ public class MainActivity extends Activity {
         saveSettings();
     }
 
+    private void showTab(int tab) {
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == tab ? View.VISIBLE : View.GONE);
+            tabButtons[i].setAlpha(i == tab ? 1f : 0.5f);
+        }
+        scroll.scrollTo(0, 0);
+        saveSettings();
+        refresh();
+    }
+
     private void refresh() {
         boolean model = ModelManager.isReady(this);
         boolean clicker = isClickServiceEnabled();
@@ -102,7 +145,12 @@ public class MainActivity extends Activity {
             sb.append("Voice model: ").append(model ? "ready ✓" : "not downloaded yet");
         }
         sb.append("\nClick service: ").append(clicker ? "on ✓" : "off");
-        sb.append("\nListening: ").append(listening ? "yes, say \"" + Prefs.trigger(this) + "\" to tap" : "no");
+        sb.append("\nListening: ").append(listening ? "yes" : "no");
+        for (int n = 1; n <= Prefs.SLOTS; n++) {
+            List<String> p = Prefs.parsePhrases(phrase[n].getText().toString());
+            sb.append("\nTrigger ").append(n).append(": ")
+                    .append(p.isEmpty() ? "off" : "\"" + String.join("\" / \"", p) + "\"");
+        }
         status.setText(sb);
 
         downloadButton.setEnabled(!model && !downloading);
@@ -113,12 +161,14 @@ public class MainActivity extends Activity {
     }
 
     private void saveSettings() {
-        Prefs.get(this).edit()
-                .putString(Prefs.TRIGGER, trigger.getText().toString().trim())
-                .putString(Prefs.COORD, coord.getText().toString().trim())
-                .putString(Prefs.DELAY, delay.getText().toString().trim())
-                .putString(Prefs.COORD2, coord2.getText().toString().trim())
-                .putBoolean(Prefs.QUICK, quickTrigger.isChecked())
+        SharedPreferences.Editor e = Prefs.get(this).edit();
+        for (int n = 1; n <= Prefs.SLOTS; n++) {
+            Prefs.putSlot(e, Prefs.PHRASE, n, phrase[n].getText().toString().trim());
+            Prefs.putSlot(e, Prefs.COORD, n, coord[n].getText().toString().trim());
+            Prefs.putSlot(e, Prefs.DELAY, n, delay[n].getText().toString().trim());
+            Prefs.putSlot(e, Prefs.COORD2, n, coord2[n].getText().toString().trim());
+        }
+        e.putBoolean(Prefs.QUICK, quickTrigger.isChecked())
                 .putBoolean(Prefs.STOP_AFTER, stopAfter.isChecked())
                 .apply();
     }
@@ -158,31 +208,42 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (Prefs.parseCoord(coord.getText().toString()) == null) {
-            Toast.makeText(this, "Type the tap position like (0.102, 0.154)", Toast.LENGTH_LONG).show();
-            return;
+        // Check every trigger tab; jump to the first one with a problem.
+        int active = 0;
+        List<String> seen = new ArrayList<>();
+        for (int n = 1; n <= Prefs.SLOTS; n++) {
+            String ph = phrase[n].getText().toString();
+            List<String> phrases = Prefs.parsePhrases(ph);
+            if (phrases.isEmpty()) continue;
+            active++;
+            String error = Trigger.check(ph, coord[n].getText().toString(),
+                    delay[n].getText().toString(), coord2[n].getText().toString());
+            if (error == null) {
+                List<String> unknown = ModelManager.unknownWords(this, phrases);
+                if (!unknown.isEmpty()) {
+                    error = "The voice model doesn't know: " + String.join(", ", unknown)
+                            + ". Try different words";
+                }
+            }
+            if (error == null) {
+                for (String p : phrases) {
+                    if (seen.contains(p)) {
+                        error = "\"" + p + "\" is already used by another trigger";
+                        break;
+                    }
+                    seen.add(p);
+                }
+            }
+            if (error != null) {
+                showTab(n);
+                Toast.makeText(this, "Trigger " + n + ": " + error, Toast.LENGTH_LONG).show();
+                return;
+            }
         }
-
-        if (Prefs.parseDelayMs(delay.getText().toString()) < 0) {
-            Toast.makeText(this, "Delay should be a number of seconds, like 1 or 0.5", Toast.LENGTH_LONG).show();
-            return;
-        }
-        String second = coord2.getText().toString().trim();
-        if (!second.isEmpty() && Prefs.parseCoord(second) == null) {
-            Toast.makeText(this, "Second position should look like (0.102, 0.154), or leave it empty",
+        if (active == 0) {
+            showTab(1);
+            Toast.makeText(this, "Set up at least one trigger: a phrase and a first tap position",
                     Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        List<String> phrases = Prefs.parsePhrases(trigger.getText().toString());
-        if (phrases.isEmpty()) {
-            Toast.makeText(this, "Type a trigger word or phrase, like: yes", Toast.LENGTH_LONG).show();
-            return;
-        }
-        List<String> unknown = ModelManager.unknownWords(this, phrases);
-        if (!unknown.isEmpty()) {
-            Toast.makeText(this, "The voice model doesn't know: " + String.join(", ", unknown)
-                    + ". Try different words.", Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -215,7 +276,7 @@ public class MainActivity extends Activity {
 
     private void startListening() {
         if (!isClickServiceEnabled()) {
-            Toast.makeText(this, "Listening, but the click service is off, so nothing will be pressed. "
+            Toast.makeText(this, "Listening, but the click service is off, so nothing will be tapped. "
                     + "Turn it on in step 2.", Toast.LENGTH_LONG).show();
         }
         startForegroundService(new Intent(this, ListenService.class));
