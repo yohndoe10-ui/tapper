@@ -15,6 +15,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.vosk.Model;
@@ -24,9 +25,10 @@ import org.vosk.android.SpeechService;
 
 import java.text.DateFormat;
 import java.util.Date;
+import java.util.List;
 
 /**
- * Foreground service that keeps the microphone open and listens (offline) for "yes".
+ * Foreground service that keeps the microphone open and listens (offline) for the trigger phrase.
  * When it hears it, it asks ClickService to press the chosen button.
  */
 public class ListenService extends Service implements RecognitionListener {
@@ -36,8 +38,6 @@ public class ListenService extends Service implements RecognitionListener {
     private static final int NOTIFICATION_ID = 1;
     private static final long COOLDOWN_MS = 1500;
     private static final float SAMPLE_RATE = 16000f;
-    // Only "yes" or "something else" -> much fewer false hits than full dictation.
-    private static final String GRAMMAR = "[\"yes\", \"[unk]\"]";
 
     /** True while the service is alive. Read by MainActivity to show GO/STOP. */
     static volatile boolean running;
@@ -50,6 +50,8 @@ public class ListenService extends Service implements RecognitionListener {
     private long lastTrigger;
     private boolean pressedThisPhrase;
 
+    private List<String> phrases;
+    private String triggerLabel; // for messages, e.g. "go now"
     private String coordText;
     private double[] coord;
     private String coord2Text;
@@ -69,7 +71,7 @@ public class ListenService extends Service implements RecognitionListener {
         super.onCreate();
         NotificationChannel ch = new NotificationChannel(
                 CHANNEL_ID, "Listening", NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("Shown while Yes Tapper is listening for \"yes\"");
+        ch.setDescription("Shown while Yes Tapper is listening for your trigger phrase");
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }
 
@@ -90,6 +92,9 @@ public class ListenService extends Service implements RecognitionListener {
         }
         running = true;
 
+        phrases = Prefs.parsePhrases(Prefs.trigger(this));
+        if (phrases.isEmpty()) phrases.add("yes");
+        triggerLabel = "\"" + String.join("\" or \"", phrases) + "\"";
         coordText = Prefs.coord(this);
         coord = Prefs.parseCoord(coordText);
         coord2Text = Prefs.coord2(this).trim();
@@ -116,7 +121,12 @@ public class ListenService extends Service implements RecognitionListener {
         new Thread(() -> {
             try {
                 Model m = new Model(ModelManager.modelDir(this).getAbsolutePath());
-                Recognizer r = new Recognizer(m, SAMPLE_RATE, GRAMMAR);
+                // Only the trigger phrase(s) or "something else": far fewer false hits
+                // than full dictation.
+                JSONArray grammar = new JSONArray();
+                for (String p : phrases) grammar.put(p);
+                grammar.put("[unk]");
+                Recognizer r = new Recognizer(m, SAMPLE_RATE, grammar.toString());
                 SpeechService s = new SpeechService(r, SAMPLE_RATE);
                 main.post(() -> {
                     model = m;
@@ -167,7 +177,7 @@ public class ListenService extends Service implements RecognitionListener {
     @Override
     public void onPartialResult(String hypothesis) {
         if (!quick || pressedThisPhrase) return;
-        if (saysYes(hypothesis, "partial")) {
+        if (saysPhrase(hypothesis, "partial")) {
             pressedThisPhrase = true;
             trigger();
         }
@@ -186,7 +196,7 @@ public class ListenService extends Service implements RecognitionListener {
     private void handleFinal(String hypothesis) {
         boolean alreadyPressed = pressedThisPhrase;
         pressedThisPhrase = false; // next phrase starts fresh
-        if (!alreadyPressed && saysYes(hypothesis, "text")) trigger();
+        if (!alreadyPressed && saysPhrase(hypothesis, "text")) trigger();
     }
 
     @Override
@@ -199,12 +209,12 @@ public class ListenService extends Service implements RecognitionListener {
 
     // ---- Helpers ----
 
-    private static boolean saysYes(String json, String key) {
+    private boolean saysPhrase(String json, String key) {
         if (json == null) return false;
         try {
-            String text = new JSONObject(json).optString(key, "");
-            for (String word : text.trim().split("\\s+")) {
-                if (word.equals("yes")) return true;
+            String text = " " + Prefs.normalize(new JSONObject(json).optString(key, "")) + " ";
+            for (String p : phrases) {
+                if (text.contains(" " + p + " ")) return true;
             }
         } catch (JSONException ignored) {
         }
@@ -220,14 +230,14 @@ public class ListenService extends Service implements RecognitionListener {
         ClickService clicker = ClickService.get();
         if (clicker == null) {
             buzz(false);
-            updateNotification("Heard \"yes\", but the click service is off. Turn it on in Accessibility settings.");
+            updateNotification("Heard " + triggerLabel + ", but the click service is off. Turn it on in Accessibility settings.");
             return;
         }
 
         // Tap 1
         if (clicker.tapAt(coord) == null) {
             buzz(false);
-            updateNotification("Heard \"yes\" at " + now() + ", but Android refused tap 1.");
+            updateNotification("Heard " + triggerLabel + " at " + now() + ", but Android refused tap 1.");
             return;
         }
         if (coord2 == null) {
@@ -273,7 +283,7 @@ public class ListenService extends Service implements RecognitionListener {
     }
 
     private String listeningText() {
-        return "Listening for \"yes\" → tap " + coordText
+        return "Listening for " + triggerLabel + " → tap " + coordText
                 + (coord2 == null ? "" : ", wait " + formatSecs(delayMs) + ", tap " + coord2Text);
     }
 

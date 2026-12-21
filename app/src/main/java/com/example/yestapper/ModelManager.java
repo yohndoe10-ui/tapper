@@ -4,6 +4,8 @@ import android.content.Context;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
+import java.io.FileReader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -12,6 +14,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -34,6 +40,32 @@ final class ModelManager {
 
     static boolean isReady(Context c) {
         return new File(modelDir(c), DONE_MARKER).exists();
+    }
+
+    /**
+     * Words in the phrases that the voice model doesn't know (it can never hear those).
+     * Returns an empty list if the model's word list can't be found.
+     */
+    static List<String> unknownWords(Context c, List<String> phrases) {
+        List<String> unknown = new ArrayList<>();
+        File words = new File(modelDir(c), "graph/words.txt");
+        if (!words.exists()) return unknown;
+        Set<String> vocab = new HashSet<>();
+        try (BufferedReader r = new BufferedReader(new FileReader(words))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int sp = line.indexOf(' ');
+                vocab.add(sp > 0 ? line.substring(0, sp) : line.trim());
+            }
+        } catch (IOException e) {
+            return unknown;
+        }
+        for (String phrase : phrases) {
+            for (String w : phrase.split(" ")) {
+                if (!vocab.contains(w) && !unknown.contains(w)) unknown.add(w);
+            }
+        }
+        return unknown;
     }
 
     /** Blocking. Call from a background thread. */

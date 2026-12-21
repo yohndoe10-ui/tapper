@@ -21,7 +21,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Say &quot;yes&quot; and it taps a spot on the screen."
+            android:text="Say your trigger phrase and it taps the screen."
             android:textSize="15sp" />
 
         <TextView
@@ -73,7 +73,30 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="3. Taps"
+            android:text="3. Trigger phrase"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/trigger"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="yes"
+            android:inputType="text"
+            android:importantForAutofill="no" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="One word or a few, e.g. ready set go. Separate alternatives with commas, e.g. yes, go now. Write numbers as words."
+            android:textSize="13sp" />
+
+        <!-- Step 4 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="4. Taps"
             android:textSize="18sp"
             android:textStyle="bold" />
 
@@ -124,7 +147,7 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Paste positions from WEditor. Each &quot;yes&quot;: tap 1, wait, tap 2."
+            android:text="Paste positions from WEditor. Each time you say it: tap 1, wait, tap 2."
             android:textSize="13sp" />
 
         <CheckBox

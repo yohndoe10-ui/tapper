@@ -3,9 +3,14 @@ package com.example.yestapper;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
 /** Small wrapper around the app's saved settings. */
 final class Prefs {
     private static final String FILE = "settings";
+    static final String TRIGGER = "trigger";
     static final String COORD = "coord";
     static final String COORD2 = "coord2";
     static final String DELAY = "delay";
@@ -16,6 +21,26 @@ final class Prefs {
 
     static SharedPreferences get(Context c) {
         return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    static String trigger(Context c) {
+        return get(c).getString(TRIGGER, "yes");
+    }
+
+    /** Lowercase, letters/digits/apostrophes only, single spaces. */
+    static String normalize(String s) {
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9' ]", " ").trim().replaceAll("\\s+", " ");
+    }
+
+    /** "go now, start it" -> ["go now", "start it"]. Commas separate alternative phrases. */
+    static List<String> parsePhrases(String s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) return out;
+        for (String part : s.split(",")) {
+            String p = normalize(part);
+            if (!p.isEmpty() && !out.contains(p)) out.add(p);
+        }
+        return out;
     }
 
     static String coord(Context c) {

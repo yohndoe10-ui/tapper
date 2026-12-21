@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button downloadButton;
     private Button goButton;
+    private EditText trigger;
     private EditText coord;
     private EditText delay;
     private EditText coord2;
@@ -57,12 +58,14 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         downloadButton = findViewById(R.id.downloadButton);
         goButton = findViewById(R.id.goButton);
+        trigger = findViewById(R.id.trigger);
         coord = findViewById(R.id.coord);
         delay = findViewById(R.id.delay);
         coord2 = findViewById(R.id.coord2);
         quickTrigger = findViewById(R.id.quickTrigger);
         stopAfter = findViewById(R.id.stopAfter);
 
+        trigger.setText(Prefs.trigger(this));
         coord.setText(Prefs.coord(this));
         delay.setText(Prefs.delay(this));
         coord2.setText(Prefs.coord2(this));
@@ -99,7 +102,7 @@ public class MainActivity extends Activity {
             sb.append("Voice model: ").append(model ? "ready ✓" : "not downloaded yet");
         }
         sb.append("\nClick service: ").append(clicker ? "on ✓" : "off");
-        sb.append("\nListening: ").append(listening ? "yes, say \"yes\" to press" : "no");
+        sb.append("\nListening: ").append(listening ? "yes, say \"" + Prefs.trigger(this) + "\" to tap" : "no");
         status.setText(sb);
 
         downloadButton.setEnabled(!model && !downloading);
@@ -111,6 +114,7 @@ public class MainActivity extends Activity {
 
     private void saveSettings() {
         Prefs.get(this).edit()
+                .putString(Prefs.TRIGGER, trigger.getText().toString().trim())
                 .putString(Prefs.COORD, coord.getText().toString().trim())
                 .putString(Prefs.DELAY, delay.getText().toString().trim())
                 .putString(Prefs.COORD2, coord2.getText().toString().trim())
@@ -167,6 +171,18 @@ public class MainActivity extends Activity {
         if (!second.isEmpty() && Prefs.parseCoord(second) == null) {
             Toast.makeText(this, "Second position should look like (0.102, 0.154), or leave it empty",
                     Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        List<String> phrases = Prefs.parsePhrases(trigger.getText().toString());
+        if (phrases.isEmpty()) {
+            Toast.makeText(this, "Type a trigger word or phrase, like: yes", Toast.LENGTH_LONG).show();
+            return;
+        }
+        List<String> unknown = ModelManager.unknownWords(this, phrases);
+        if (!unknown.isEmpty()) {
+            Toast.makeText(this, "The voice model doesn't know: " + String.join(", ", unknown)
+                    + ". Try different words.", Toast.LENGTH_LONG).show();
             return;
         }
 
